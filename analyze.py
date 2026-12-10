@@ -57,9 +57,9 @@ def analyze(data, output):
     result = inference19.summarize(city)
     result["factorial"] = report19.factorial_effects(city)
     result["orders"] = wave_mechanism.summarize(list(records(data / "order-waves")))
-    from scene import example
-    first = read(data / "dispatch" / "19390000.json.gz")
-    result["scene"] = example(next(r for r in first if r["arm"]=="r19/r19"))
+    from scene import SCENE_SEED, urban_scene
+    scene_rows = read(data / "dispatch" / f"{SCENE_SEED}.json.gz")
+    result["scene"] = urban_scene(next(row for row in scene_rows if row["arm"] == "r19/r19"))
     dispatch = []
     for rows in records(data / "dispatch"):
         first = rows[0]

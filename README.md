@@ -1,6 +1,6 @@
 # SA-JRP
 
-Code and per-seed records for *Commitment-aware dispatch and service-aware motion planning for risk-constrained multi-UAV pickup and delivery*.
+Code and per-seed records for *Risk-Constrained Fleet Dispatch and Motion Planning for Continuous Multi-UAV Pickup and Delivery*.
 
 ## Reproduce the abstract results
 
@@ -45,7 +45,7 @@ python analyze.py
 python figures.py --fonts /path/to/fonts
 ```
 
-`analysis/confirmation.json` contains the four-arm estimates, paired contrasts, ablations, safety perturbations and fleet-size panel. `analysis/city.json` contains dispatch and motion contrasts, external dispatch comparisons, exchange interventions, order cohorts and layout replications. The figure command produces the five manuscript figures as vector PDFs in `figures/`. Use the directory containing the licensed Times New Roman files `times.ttf`, `timesi.ttf` and `timesbd.ttf`; on Windows the command defaults to the system Fonts directory.
+`analysis/confirmation.json` contains the four-arm estimates, paired contrasts, ablations, safety perturbations and fleet-size panel. `analysis/city.json` contains dispatch and motion contrasts, external dispatch comparisons, exchange interventions, order cohorts and layout replications. The figure command writes Figures 1 and 3–6 as vector PDFs in `figures/`. Figure 1 replays city 9403, mission seed 19390215, using the first 12 executed steps of all 24 UAVs. Figure 2 is the manuscript framework schematic. Use the directory containing the licensed Times New Roman files `times.ttf`, `timesi.ttf` and `timesbd.ttf`; on Windows the command defaults to the system Fonts directory.
 
 ## Regenerate individual missions
 
@@ -56,7 +56,7 @@ python reproduce.py dispatch --seed 19390000
 python reproduce.py formal --jobs 4
 ```
 
-The first three commands reproduce all assigned arms for one seed each. Omitting `--seed` runs the entire named cohort. Outputs go to `reproduced/<cohort>/`; use `--output` for another destination. The recorded arm identifiers are retained so that fresh and archived rows can be joined on seed and arm. `r19` is the proposed whole-component policy, `r18` is the completion-aware risk-budget baseline and `reservation` is reservation planning. In the confirmation cohort, `A0` denotes exact closure and `A1`–`A5` are its ablations. The proposed dispatch and motion implementations are in [dispatch19.py](src/dispatch19.py) and [planner19.py](src/planner19.py).
+The first three commands reproduce all assigned arms for one seed each. Omitting `--seed` runs the entire named cohort. Outputs go to `reproduced/<cohort>/`; use `--output` for another destination. The recorded arm identifiers are retained so that fresh and archived rows can be joined on seed and arm. `r19` is the proposed whole-component policy, `r18` is the completion-aware risk-budget baseline and `reservation` is reservation planning. In the confirmation cohort, `A0` denotes exact closure and `A1`鈥揱A5` are its ablations. The proposed dispatch and motion implementations are in [dispatch19.py](src/dispatch19.py) and [planner19.py](src/planner19.py).
 
 To compare the first confirmation rerun with the archived execution:
 

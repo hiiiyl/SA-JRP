@@ -8,59 +8,20 @@ BLUE, CORAL = HexColor("#386a8a"), HexColor("#a85641")
 LABEL = {"flow":"Flow", "mca":"MCA"}
 LAYOUT_HEIGHTS = {"conditions":185, "orders":185}
 
-def draw_dispatch_scene(c, scene):
-    cell = 22
-    for panel, routes in enumerate(scene["cases"]):
-        left = 23 + 249 * panel
-        def xy(point):
-            x, y = point
-            return left + (x - .5) * cell, 151 - (y - 5.5) * cell
+def draw_series_legend(c, right, baseline, labels, colors):
+    c.saveState()
+    c.setFont("Times-Roman", 8.5)
+    widths = [10 + c.stringWidth(text) for text in labels]
+    gap = 12
+    x = right - sum(widths) - gap * (len(labels) - 1)
+    for text, color, width in zip(labels, colors, widths):
+        c.setFillColor(color)
+        c.rect(x, baseline, 7, 6, fill=1, stroke=0)
+        c.setFillGray(0)
+        c.drawString(x + 10, baseline - .3, text)
+        x += width + gap
+    c.restoreState()
 
-        c.setFillGray(.10)
-        c.setFont("Times-Roman", 11)
-        c.drawString(left, 155, "(a)  Initial assignment" if panel == 0 else "(b)  After order exchange")
-        for y in range(6, 12):
-            for x in range(1, 10):
-                px, py = xy((x,y))
-                c.setFillGray(.78 if scene["mask"][y][x] else 1)
-                c.setStrokeGray(.83)
-                c.setLineWidth(.32)
-                c.rect(px-cell/2,py-cell/2,cell,cell,fill=1,stroke=1)
-
-        for route, colour, dash in zip(routes, ("#263d56","#875046"), ([],[3.6,2.3])):
-            pts = [xy(p) for p in route["path"]]
-            path = c.beginPath()
-            path.moveTo(*pts[0])
-            for a,b in zip(pts,pts[1:]):
-                if a != b:
-                    path.lineTo(*b)
-            c.setStrokeColor(HexColor(colour))
-            c.setLineWidth(1.65)
-            c.setLineJoin(1)
-            c.setDash(dash)
-            c.drawPath(path)
-            c.setDash([])
-            x,y=pts[0]
-            c.setFillColor(HexColor(colour))
-            c.circle(x,y,3.25,stroke=0,fill=1)
-            c.setFont("Times-Italic",9)
-            c.drawString(x+4,y+4,str(route["uav"]))
-
-        for route in routes:
-            for key,mark in (("pickup","P"),("drop","D")):
-                x,y=xy(route[key])
-                c.setFillGray(1)
-                c.setStrokeGray(.12)
-                c.setLineWidth(.8)
-                c.rect(x-2.3,y-2.3,4.6,4.6,stroke=1,fill=1)
-
-                offset = 6 if key == "pickup" else 0
-                label_y = y + (6 if key=="pickup" else 8)
-                c.setFillGray(.08)
-                c.setFont("Times-Italic",8.8)
-                c.drawString(x+offset-5,label_y,mark)
-                c.setFont("Times-Roman",6.4)
-                c.drawString(x+offset+1,label_y-1.8,str(route["order"]))
 
 def draw_interventions(c, summary):
     arms = [summary["estimates"][name]["cells"] for name in ("disabled", "first-divergence")]
@@ -78,8 +39,10 @@ def draw_interventions(c, summary):
     for panel, letter in enumerate(("a", "b")):
         left = 40 + panel * 246
         right = left + 203
-        c.setFont("Helvetica", 10)
+        c.setFont("Times-Roman", 10)
+        c.setFillGray(0)
         c.drawString(left, top + 8, "(" + letter + ")")
+        c.setFillColor(ink)
         c.setFont("Helvetica", 8)
         c.line(left, bottom, left, top)
         c.line(left, bottom, right, bottom)
@@ -108,6 +71,8 @@ def draw_interventions(c, summary):
     c.setFont("Helvetica",8)
     c.drawCentredString(0,0,"Delivery gain (orders/tick)")
     c.restoreState()
+    draw_series_legend(c, 486, 194, ("Full mission", "First divergent decision"),
+                       (HexColor("#5988ab"), HexColor("#db957f")))
 
 def draw_external_baselines(c, summary):
 
@@ -176,8 +141,11 @@ def draw_external_baselines(c, summary):
         c.restoreState()
 
 def label(c,x,y,s,size=9,bold=False):
-    c.setFont("Helvetica-Bold" if bold else "Helvetica",size)
-    c.setFillColor(INK)
+    c.setFont("Times-Roman",size)
+    if bold:
+        c.setFillGray(0)
+    else:
+        c.setFillColor(INK)
     c.drawString(x,y,s)
 
 def draw_plot(c,name,summary):
@@ -217,6 +185,8 @@ def draw_plot(c,name,summary):
             series=[(color,summary["comparisons"][arm]["throughput"]["cells"][4*i:4*i+4])
                     for color,arm in ((blue,"r18"),(coral,"reservation"))]
             panel(250*i,title,series,cats,0,.55,(0,.2,.4))
+        draw_series_legend(c, 483, LAYOUT_HEIGHTS[name]-23,
+                           ("Completion-aware (RB)", "Reservation"), (blue, coral))
     elif name=="orders":
         cohorts = summary["orders"]["joint_zero"]
         phases = ("initial", "early_repeat", "late_repeat")
@@ -226,10 +196,8 @@ def draw_plot(c,name,summary):
         panel(0, "a   Completion gain (percentage points)", series,
               ["Initial", "Early waves", "Late waves"], 0, 6, (0, 2, 4, 6),
               top_margin=48, interval_key="ci95", emphasize_zero=True)
-        for x, color, title in ((27, blue, "By mission end"), (116, coral, "Within 30 ticks")):
-            c.setFillColor(color)
-            c.rect(x, LAYOUT_HEIGHTS[name]-37, 7, 7, fill=1, stroke=0)
-            label(c, x+10, LAYOUT_HEIGHTS[name]-36, title, 8)
+        draw_series_legend(c, 230, LAYOUT_HEIGHTS[name]-24,
+                           ("By mission end", "Within 30 steps"), (blue, coral))
 
         metrics = cohorts["all"]["metrics"]
         components = ("shared_time", "new_only_time", "old_only_time", "saved")
