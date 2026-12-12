@@ -12,9 +12,10 @@ Use Python 3.10.11 and run the following commands from the repository root. The 
 python -m pip install -r requirements.txt
 python analyze.py
 python figures.py
+python compare_policies.py
 ~~~
 
-The scripts write estimates and five vector PDF figures to `analysis/results/`. Set `TIMES_DIR` to a directory containing licensed copies of times.ttf, timesbd.ttf and timesi.ttf if Times New Roman is unavailable to Matplotlib. The fallback font is DejaVu Serif.
+The scripts write estimates and six vector PDF figures to `analysis/results/`. Set `TIMES_DIR` to a directory containing licensed copies of times.ttf, timesbd.ttf and timesi.ttf if Times New Roman is unavailable to Matplotlib. The fallback font is DejaVu Serif.
 
 | Paper result | Archived records under results/ | Analysis output |
 |---|---|---|
@@ -23,9 +24,10 @@ The scripts write estimates and five vector PDF figures to `analysis/results/`. 
 | Individual changes and factorial analysis, Fig. 5a–c | abl.jsonl and split.jsonl, 128 seeds × 7 settings | experiments.json, mechanisms.json, effects.pdf |
 | Dispatch comparison, Fig. 5d | bench.jsonl, 64 seeds × 4 policies | experiments.json, effects.pdf |
 | Hovering and active returns, Fig. 6 | diagnostic.jsonl, 128 ablation seeds × 2 policies | mechanisms.json, behavior.pdf |
-| Stochastic optimum, Fig. 7a | small.json, 8 instances × 128 policy samples | experiments.json, quality.pdf |
-| Scaling and latency, Table 3 and Fig. 7b | scale.jsonl, 48 seeds × 3 policies, and timing.jsonl, 240 decisions per fleet size | experiments.json, quality.pdf |
-| Capacity bounds, Table 4 | bounds.jsonl, 256 main and 48 scaling seeds | experiments.json |
+| Complete policies, Table 3 and Fig. 7 | policies.jsonl and bench.jsonl, the same 64 seeds | policies.json, policies.pdf |
+| Stochastic optimum, Fig. 8a | small.json, 8 instances × 128 policy samples | experiments.json, quality.pdf |
+| Scaling and latency, Table 4 and Fig. 8b | scale.jsonl, 48 seeds × 3 policies, and timing.jsonl, 240 decisions per fleet size | experiments.json, quality.pdf |
+| Capacity bounds, Table 5 | bounds.jsonl, 256 main and 48 scaling seeds | experiments.json |
 
 Table 1 describes the design. Figures 1 and 2 illustrate the setting and policy. The results directory contains per-mission measurements and derived counts. A full simulation also generates step-level command traces locally.
 
@@ -68,6 +70,21 @@ python figures.py reproduced/study
 ~~~
 
 The full run requires a new output directory and uses up to ten worker processes. Run on an otherwise idle machine for timing. The default directory is `reproduced/study/`. Use `--output` for a different location. The original records remain unchanged.
+
+## Reproduce the complete policy comparison
+
+Table 3 combines the proposed policy and three dispatch substitutions in bench.jsonl with six complete comparators in policies.jsonl. The ten rows share the same 64 missions. The historical service-aware planner and the study reference agreed on all 64 delivery counts. They appear once. The shared-budget completion planner incurred contact on three missions. Their original scheduled horizons remain in the denominator. The paired intervals use separate Bonferroni corrections for six complete policies and three dispatch substitutions.
+
+Run this separate comparison after setting up the simulator above. The original implementations are pinned to an earlier revision of this repository. This keeps the comparator code isolated from the current planner. No historical experiment outputs are needed. The following commands use a fresh library directory.
+
+~~~sh
+git clone --no-checkout https://github.com/hiiiyl/SA-JRP.git ../SA-JRP-library
+git -C ../SA-JRP-library checkout 33223705199d7b9f3a95cbe80be9b1b9adcd68cc -- src
+python replay_policies.py ../SA-JRP-library/src --jobs 4
+python compare_policies.py reproduced/policies.jsonl
+~~~
+
+The replay verifies the shared tape and release counts, then reconstructs service and contact checks from commands. Each row joins to the proposed policy in bench.jsonl by seed and tape. The charged field is in millionths of probability. The shared and fixed budgets are 200000 units. The remaining policies require zero charge. The closure comparator optimizes a single two-plan exchange and uses its own dispatch and scoring rules.
 
 ## Code guide
 
