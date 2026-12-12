@@ -50,12 +50,12 @@ if 'TIMES_DIR' in os.environ:
         fm.fontManager.addfont(str(Path(os.environ['TIMES_DIR'])/(f+'.ttf')))
 plt.rcParams.update({'font.family':'Times New Roman' if 'Times New Roman' in fm.get_font_names() else 'DejaVu Serif',
     'font.size':9,'pdf.fonttype':42,'axes.linewidth':.65,'axes.edgecolor':'#363638'})
-fig, axes = plt.subplots(1,2,figsize=(7.05,2.72),sharey=True)
-fig.subplots_adjust(left=.195,right=.98,top=.85,bottom=.18,wspace=.15)
+fig, axes = plt.subplots(1,2,figsize=(7.05,3.16),sharey=True)
+fig.subplots_adjust(left=.191,right=.985,top=.864,bottom=.176,wspace=.15)
 for j,ax in enumerate(axes):
     y = np.arange(7)[::-1]
     x = [stats[a]['by_size'][j] for a in names]
-    ax.barh(y,x,height=.69,color=['#ad3843']+['#548fb5']*4+['#a0c7cc']*2,edgecolor='#303035',linewidth=.4)
+    ax.barh(y,x,height=.69,color=['#d47161']+['#386b91']*4+['#b9d4e5']*2,edgecolor='#303035',linewidth=.4)
     ax.axhline(1.5,ls='--',lw=.55,color='#555')
     ax.set_yticks(y,list(names.values()))
     ax.tick_params(length=2.5,width=.6)
@@ -66,5 +66,5 @@ for j,ax in enumerate(axes):
     ax.text(-.06,1.04,'ab'[j],transform=ax.transAxes,weight='bold',fontsize=12)
     for h,r in zip(y,x):
         ax.text(r+.028,h,f'{r:.3f}',va='center',fontsize=8)
-fig.savefig(out/'policies.pdf',bbox_inches='tight',pad_inches=.055)
+fig.savefig(out/'policies.pdf',facecolor='white')
 
