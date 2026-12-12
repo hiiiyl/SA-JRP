@@ -1,12 +1,20 @@
+"""Common-executor mission records; native protected records use a separate entry point."""
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import ExitStack
+from dataclasses import asdict
 from functools import partial
+import argparse
+import json
+from pathlib import Path
 from unittest.mock import patch
-from district import ServiceDemand
+
+from district import ROOT, ServiceDemand, WaveTape, design
 import flight
 import recourse
 
 SURFACE = "common-absorbing"
+
 
 def service_metrics(tape, finished):
     horizon = tape.d.steps
@@ -23,18 +31,15 @@ def service_metrics(tape, finished):
                 response_sum=sum(waits), late_completions=sum(t > horizon//2 for t in counts.elements()),
                 release_counts=released, finishes=[list(entry) for entry in finished])
 
+
 def episode(tape, seed, arm, deadline=None):
+    assert arm == "zero"
     demand = ServiceDemand(tape)
     with ExitStack() as stack:
         stack.enter_context(patch.object(flight, "Demand", lambda _: demand))
-        method = {"full": "sa-jrp", "zero": "no-pooling", "r14-full": "sa-jrp",
-                  "price-overlay": "sa-jrp"}.get(arm, arm)
-        if arm in ("full", "zero", "price-overlay"):
-            stack.enter_context(patch.object(flight, "plan",
-                                partial(recourse.plan, price=2. if arm == "price-overlay" else 0.)))
-        row = flight.simulate(tape.d, seed, method, tape, trace=True, deadline_ms=deadline,
-                              depth=3 if arm == "r14-full" else 5,
-                              samples=6 if arm == "r14-full" else 4)
+        stack.enter_context(patch.object(flight, "plan", partial(recourse.plan, price=0.)))
+        row = flight.simulate(tape.d, seed, "no-pooling", tape, trace=True,
+                              deadline_ms=deadline, depth=5, samples=4)
     row.update(service_metrics(tape, demand.finished))
     row.update(arm=arm, surface=SURFACE, district_cells=int((~tape.net.mask).sum()))
     frames = row.pop("trace")

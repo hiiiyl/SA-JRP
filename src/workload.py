@@ -1,16 +1,21 @@
+"""Paired public demand and the common absorbing simulator's task interfaces."""
 from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
 import json
 from types import SimpleNamespace
+
 import numpy as np
+
 from pathlib import Path
-from reference import FixedAllocator, Network, REFERENCE
+ROOT = V1 = Path(__file__).resolve().parent
+from reference import FixedAllocator, Network, REFERENCE, SIM
 from traffic import Case, Tape, Traffic, stream
 from urban_lifelong_planning.target_pool import TargetRecord
 
 MAPS = (9400,9401,9402,9403)
+
 
 @dataclass(frozen=True)
 class Design:
@@ -18,7 +23,7 @@ class Design:
     steps: int = 12
     demand: str = "legacy"
     density: str = "dense"
-    rate: float = .15
+    rate: float = .15   # external requests per UAV per tick on delivery workloads
     regime: str = "balanced"
     delay: int = 0
     loss: float = 0.
@@ -28,13 +33,15 @@ class Design:
         return Case(seed,self.n,steps=self.steps,density=self.density,regime=self.regime,
                     delay=self.delay,loss=self.loss,budget=self.budget)
 
+
 @dataclass(frozen=True)
 class Stop:
     key: int
     point: tuple
     release: int
     priority: int
-    drop: tuple | None = None
+    drop: tuple | None = None   # pickup stage when present
+
 
 @dataclass(frozen=True)
 class View:
@@ -46,17 +53,19 @@ class View:
     tick: int
     public_locations: tuple
 
+
 @lru_cache(maxsize=4)
 def map_mask(map_id):
     name=f"experiments/simulator/tapes/seed_{map_id}/tape.json"
     raw=(REFERENCE/name).read_bytes().replace(b"\r\n",b"\n")
-    manifest=json.loads((Path(__file__).with_name("reference_manifest.json")).read_bytes())
+    manifest=json.loads((V1.parent/"src/reference_manifest.json").read_bytes())
     digest=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
     if manifest["blobs"][name]!=digest:
         raise ValueError("urban map fingerprint mismatch")
     mask=np.asarray(json.loads(raw)["initial_state"]["building_mask"],dtype=bool)
     mask.flags.writeable=False
     return mask
+
 
 class Inputs:
     def __init__(self,d,seed):
@@ -111,6 +120,7 @@ class Inputs:
         self.link=tuple(None if link.random()<d.loss else k+d.delay for k in range(1,d.steps+1))
         self.digest=hashlib.sha256(json.dumps([self.map_id,self.starts,self.arrivals,self.flags,self.link],
                                              separators=(",",":")).encode()).hexdigest()
+
 
 class Demand:
     def __init__(self,inputs):

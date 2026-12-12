@@ -1,16 +1,21 @@
+"""Paired city demand, task allocation and exogenous mission tapes."""
 from collections import deque
 from dataclasses import dataclass
 from functools import cached_property
 import hashlib
 import json
 import random
+
 import numpy as np
+
 from model import LAWS, NATIVE, SHIFT
 from reference import city, FixedAllocator, Network, PublicTargetPool, MAP_IDS
+
 
 def stream(seed, name):
     digest = hashlib.sha256(f"T4-V1/{seed}/{name}".encode()).digest()
     return random.Random(int.from_bytes(digest[:16], "big"))
+
 
 @dataclass(frozen=True)
 class Case:
@@ -42,6 +47,7 @@ class Case:
             return LAWS[stream(self.seed, "weather").randrange(len(LAWS))]
         return next(law for law in LAWS if law.name == self.regime)
 
+
 class Tape:
     def __init__(self, case):
         self.case = case
@@ -52,7 +58,7 @@ class Tape:
         count = max(45, 3 * case.n + 4) if case.density == "dense" else max(180, 10 * case.n)
         if case.density not in ("sparse", "dense"):
             raise ValueError("unknown density")
-
+        # Breadth-first neighborhoods include only connected, legal free cells.
         for _ in range(200):
             y, x = free[rng.randrange(len(free))]
             first = (int(x), int(y))
@@ -76,7 +82,7 @@ class Tape:
         self.closed = rng.choice(region)
         exec_rng, link_rng = stream(case.seed, "execution"), stream(case.seed, "messages")
         self.flags = tuple(case.truth.draw(case.n, exec_rng) for _ in range(case.steps))
-
+        # One timestamped fleet snapshot per broadcast. Dropped broadcasts never arrive.
         self.delivery = tuple(None if link_rng.random() < case.loss else t + case.delay
                               for t in range(1, case.steps + 1))
         body = (case.n, self.map_id, self.starts, self.tasks, self.flags, self.delivery,
@@ -85,8 +91,8 @@ class Tape:
 
     @cached_property
     def calibration_corridors(self):
-
-
+        # An independent archived fleet flight attempts one legal edge per UAV.
+        # Spacing of three cells prevents interference even when any subset holds.
         edges = []
         height, width = self.network.mask.shape
         for y in range(0, height, 3):
@@ -103,6 +109,7 @@ class Tape:
         block = [(a, b, b if advance else a)
                  for (a,b), advance in zip(self.calibration_corridors,bits)]
         return tuple(int(reached == issued) for _, issued, reached in block)
+
 
 class Traffic:
     def __init__(self, tape):

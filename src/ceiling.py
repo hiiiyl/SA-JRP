@@ -1,8 +1,12 @@
+"""Offline sample-path upper bound on the count of complete physical deliveries."""
 from collections import defaultdict
 import heapq
+
 import numpy as np
 
+
 def deadline_count(groups):
+    """Maximum cardinality for nested cumulative capacities, with positive integer work."""
     chosen = []
     used = 0
     previous = 0
@@ -16,6 +20,7 @@ def deadline_count(groups):
             if used > capacity:
                 used += heapq.heappop(chosen)
     return len(chosen)
+
 
 def service_ceiling(tape):
     n, horizon = tape.d.n, tape.d.steps

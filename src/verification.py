@@ -1,6 +1,12 @@
+"""Offline independent continuous motion, rank-mass and chronological account audit."""
+import argparse
+from collections import defaultdict
 from fractions import Fraction
 from functools import lru_cache
 from itertools import combinations, product
+from pathlib import Path
+
+import numpy as np
 
 @lru_cache(maxsize=10000)
 def geometry(dx,dy,ax,ay,bx,by):
@@ -10,9 +16,10 @@ def geometry(dx,dy,ax,ay,bx,by):
     square=(dx+clock*vel[0])**2+(dy+clock*vel[1])**2
     return square==0, square<Fraction(9,16)
 
+
 @lru_cache(maxsize=512)
 def masses(a,b,shared):
-
+    # Enumerate common and independent ranks, using integer frequency weights.
     out=[0]*4
     for x in range(100):
         out[2*(x>=a)+(x>=b)]+=shared*100
@@ -20,6 +27,7 @@ def masses(a,b,shared):
             out[2*(x>=a)+(y>=b)]+=100-shared
     assert sum(out)==1_000_000
     return tuple(out)
+
 
 def trace(row,tape):
     pos=tape.starts

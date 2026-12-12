@@ -1,25 +1,25 @@
+"""Read-only bridge to accepted RCSR-RHCR 046e98c; no upstream source is vendored."""
 import hashlib
 import json
 import os
 from pathlib import Path
 import sys
 from functools import lru_cache
-from math import isfinite
+from math import hypot, isfinite
+
 import numpy as np
+
 from geometry import Candidate
 
 HERE = Path(__file__).resolve().parent
-
 REFERENCE = Path(os.environ.get("RCSR_REFERENCE", HERE.parents[1] / "RCSR-RHCR")).resolve()
-
 PIN = "046e98c34411e0ff864ccdfa29079e79ceafe3e8"
-
 SIM = REFERENCE / "experiments" / "simulator"
-
 MAP_IDS = (9400, 9401)
 
+
 def verify_reference():
-    manifest = json.loads((HERE / "reference_manifest.json").read_bytes())
+    manifest = json.loads((HERE.parent / "src/reference_manifest.json").read_bytes())
     if manifest["commit"] != PIN:
         raise RuntimeError("unexpected reference manifest")
     maps = {f"experiments/simulator/tapes/seed_{s}/tape.json" for s in MAP_IDS}
@@ -34,20 +34,22 @@ def verify_reference():
             raise RuntimeError(f"frozen input mismatch: {name}")
     return len(names)
 
+
 verify_reference()
-
-sys.path.insert(0, str(SIM / 'src'))
-
+sys.path.insert(0, str(SIM / "src"))
 from urban_lifelong_planning.belief_goal_release import goal_release_mask
 from urban_lifelong_planning.belief_reference_control import SeparatedForwardReferenceControl
 from urban_lifelong_planning.delayed_state_channel import StateMessage
 from urban_lifelong_planning.fixed_allocator import FixedAllocator
 from urban_lifelong_planning.motion_graph import legal_transition
 from urban_lifelong_planning.revision_experiment import supported_euclidean_medoid
-from urban_lifelong_planning.rhcr_adapted import RHCRAdapted, RHCRConfig, TRACKING_MOVES, IssuedPathAction, PlanningFailure, _goal_distance_map, reference_projection, select_joint_starts
+from urban_lifelong_planning.rhcr_adapted import (
+    RHCRAdapted, RHCRConfig, TRACKING_MOVES, IssuedPathAction, PlanningFailure,
+    _goal_distance_map, reference_projection, select_joint_starts)
 from urban_lifelong_planning.target_pool import PublicTargetPool
 from urban_lifelong_planning.task_endpoint_conditioning import PublicTaskNotice
 from urban_lifelong_planning.task_history import TaskHistoryComponentEstimator, history_for_control
+
 
 @lru_cache(maxsize=2)
 def city(map_id):
@@ -58,10 +60,11 @@ def city(map_id):
     mask.flags.writeable = False
     return mask
 
+
 class Network:
     def __init__(self, mask, closed=None):
         self.mask = mask
-        self.closed = closed
+        self.closed = closed  # temporary entry ban; an occupant may hover or exit
         self.key = mask.tobytes()
         self.adj = {}
         self.distances = {}
@@ -85,7 +88,7 @@ class Network:
         initial = distance(start)
         def candidate(path):
             arrival = next((t for t, p in enumerate(path) if distance(p) == 0), horizon+1)
-
+            # A fixed offset keeps inherited integer frontier scores nonnegative.
             gain = 0 if not isfinite(initial) else int(initial - distance(path[-1]))
             first = 0 if not isfinite(initial) else int(initial - distance(path[1]))
             completion = (horizon + 1 - arrival) * 20
@@ -110,55 +113,6 @@ class Network:
             menu.append(candidate(path))
         return tuple(menu)
 
-class FrozenPlanner:
-    def __init__(self, n, is_rcsr, window):
-        self.n = n
-        self.rcsr = is_rcsr
-        self.planner = RHCRAdapted(RHCRConfig(window, 1))
-        self.path_history = [{} for _ in range(n)]
-        self.action_history = [[] for _ in range(n)]
-        self.network = None
-
-    def issue(self, network, messages, goals, history, assigned, tick):
-        if self.network is not network:
-            self.network = network
-            if self.rcsr:
-                self.estimator = TaskHistoryComponentEstimator(network.mask, .25, 256)
-                self.controller = SeparatedForwardReferenceControl(network.mask)
-        starts = [m.position for m in messages]
-        beliefs = [{p: 1.} for p in starts]
-        if self.rcsr:
-            prior = self.estimator.estimate(messages, self.path_history, self.action_history, tick)
-            state, _ = history_for_control(self.estimator, prior, messages, self.path_history,
-                self.action_history, tick, **history)
-            beliefs = [dict(b) for b in state.distributions]
-            starts = [supported_euclidean_medoid(b) for b in beliefs]
-        try:
-            if len(set(starts)) != self.n:
-                starts = select_joint_starts(beliefs, network.mask)
-            paths = self.planner.plan(network.mask, starts, goals)
-        except PlanningFailure:
-            paths = [[p, p] for p in starts]
-            self.planner.last_plan_fallback = True
-        release = goal_release_mask(beliefs, goals, paths, assigned, 1)
-        indices = [1] * self.n
-        if self.rcsr and not self.planner.last_plan_fallback:
-            indices = self.controller.choose(beliefs, goals, paths, assigned, release, 1)[0][0]
-        holds = [self.planner.last_plan_fallback or
-                 (path[1] == path[0] and not release[i]) for i, path in enumerate(paths)]
-        for i, path in enumerate(paths):
-            self.path_history[i][tick] = path
-            self.action_history[i].append(IssuedPathAction(tick+1, tick, indices[i], holds[i]))
-        return tuple(None if holds[i] else tuple(map(int, p[indices[i]]))
-                     for i, p in enumerate(paths)), indices
-
-def public_history(traffic):
-    def notice(t):
-        return PublicTaskNotice(t.target_id, t.position, t.assigned_uav,
-                                t.assignment_step, t.completion_step)
-    return dict(active=tuple(map(notice, traffic.pool.active.values())),
-                completed=tuple(map(notice, traffic.pool.completed)),
-                assignments=dict(traffic.assignments), service_radius=1.)
 
 def track(network, p, ref):
     if ref is None or ref == p:

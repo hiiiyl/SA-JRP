@@ -1,9 +1,6 @@
 __pycache__/
 *.py[cod]
-*.nbc
-*.nbi
 .venv/
-.cache/
-analysis/
-figures/
 reproduced/
+analysis/
+.pytest_cache/

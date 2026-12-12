@@ -1,91 +1,77 @@
-# SA-JRP
+# Stagnation-aware rolling-horizon optimization for online multi-UAV pickup and delivery under execution uncertainty
 
-Code and per-seed records for *Risk-Constrained Fleet Dispatch and Motion Planning for Continuous Multi-UAV Pickup and Delivery*.
+This repository contains the implementation and final simulation results for the paper. The policy tracks progress separately on the way to pickup and delivery. Once a UAV stalls, recent visits affect the cost of individual moves and the ranking of joint fleet plans.
 
-## Reproduce the abstract results
+Across 256 paired missions with 24 or 32 UAVs, the reference completed 42,630 deliveries and the proposed policy completed 44,919. Mean deliveries per scheduled step increased by **5.44%**. Of the 2,289 additional deliveries, 1,504 concerned orders released in the second half. The policy without the extra assignment search completed 45,047 deliveries. Its paired difference from the full policy was inconclusive.
 
-From the repository root, run the following command with Python 3.10. It reads the archived records using the standard library.
+## Recalculate the paper's results
 
-```sh
-python analyze.py --headline
-```
+Use Python 3.10.11 and run the following commands from the repository root. The archived analysis requires NumPy and SciPy. Figure generation also requires Matplotlib. Neither step requires maps or a simulator checkout.
 
-The independent confirmation cohort contains 256 paired missions. For each arm, the calculation averages the completed deliveries divided by the scheduled horizon of each mission. SA-JRP increases this mean by **11.6%** over completion-aware risk-budget planning and **31.1%** over reservation planning. The initial 256-mission city cohort is reported separately.
-
-## Install the simulation environment
-
-Use CPython 3.10.11. From the repository root, create a virtual environment, install the measured package versions and obtain the reference simulator at its pinned revision.
-
-```sh
-python -m venv .venv
-```
-
-Activate it with `source .venv/bin/activate` on Linux or macOS, or `.\.venv\Scripts\Activate.ps1` in PowerShell.
-
-```sh
+~~~sh
 python -m pip install -r requirements.txt
+python analyze.py
+python figures.py
+~~~
+
+The scripts write estimates and five vector PDF figures to `analysis/results/`. Set `TIMES_DIR` to a directory containing licensed copies of times.ttf, timesbd.ttf and timesi.ttf if Times New Roman is unavailable to Matplotlib. The fallback font is DejaVu Serif.
+
+| Paper result | Archived records under results/ | Analysis output |
+|---|---|---|
+| Main comparison, Table 2 and Fig. 3 | confirm.jsonl, 256 seeds × 3 policies | confirmation.json, conditions.pdf |
+| Order release times and service, Fig. 4 | orders.jsonl, same missions | service.json, mechanisms.json, waves.pdf |
+| Individual changes and factorial analysis, Fig. 5a–c | abl.jsonl and split.jsonl, 128 seeds × 7 settings | experiments.json, mechanisms.json, effects.pdf |
+| Dispatch comparison, Fig. 5d | bench.jsonl, 64 seeds × 4 policies | experiments.json, effects.pdf |
+| Hovering and active returns, Fig. 6 | diagnostic.jsonl, 128 ablation seeds × 2 policies | mechanisms.json, behavior.pdf |
+| Stochastic optimum, Fig. 7a | small.json, 8 instances × 128 policy samples | experiments.json, quality.pdf |
+| Scaling and latency, Table 3 and Fig. 7b | scale.jsonl, 48 seeds × 3 policies, and timing.jsonl, 240 decisions per fleet size | experiments.json, quality.pdf |
+| Capacity bounds, Table 4 | bounds.jsonl, 256 main and 48 scaling seeds | experiments.json |
+
+Table 1 describes the design. Figures 1 and 2 illustrate the setting and policy. The results directory contains per-mission measurements and derived counts. A full simulation also generates step-level command traces locally.
+
+## Read the data
+
+Each JSON Lines file holds one record per line. Join records within a study by seed and policy (the field is called arm outside the main comparison). The tape digest identifies common exogenous inputs. The scheduled horizon is h and the fleet size is n. In confirm.jsonl the condition c identifies 24 UAVs for 0–3 and 32 for 4–7. The design index is j modulo 16.
+
+| Identifier | Decision rule |
+|---|---|
+| base | Service-aware reference |
+| opt | Full proposed policy |
+| memory | Proposed policy without the additional assignment search |
+| noPenalty | Omit both uses of the stagnation penalty |
+| proposal, ranking | Apply the penalty only to move generation or only to joint scoring, respectively |
+| deep, oldCost | Use five steps or omit the additional service-duration term, respectively |
+| alns, flow, mca | Alternative dispatch rules with the same movement planner |
+
+Each row of the quarters array in orders.jsonl lists released orders, deliveries and delivered priority for one release quarter. Each stats array in diagnostic.jsonl has pickup and loaded rows. The six columns count eligible decisions, stalls of at least 2, 4 and 8 steps, hovering after at least 4 steps, and active returns after at least 4 steps. Forced hovering due to delayed reports is excluded.
+
+The main comparison averages paired mission rates equally across eight conditions. Its two planned contrasts use 97.5% intervals. Figure 4 retains the original replicate-first order for the eight blocks of its exploratory intervals. The factorial analysis shares the 128 ablation missions. The small-instance optimum assumes a known release schedule. Large-fleet bounds are relaxations. Timing records are hardware dependent.
+
+## Run the simulator
+
+The simulator and city data are separate upstream inputs. From the repository root, obtain the pinned revision. Set `RCSR_REFERENCE` to its absolute path if it is not in the sibling directory shown here. The loader verifies the input fingerprints.
+
+~~~sh
 git clone https://github.com/hiiiyl/RCSR-RHCR.git ../RCSR-RHCR
 git -C ../RCSR-RHCR checkout 046e98c34411e0ff864ccdfa29079e79ceafe3e8
-```
+python src/check_assignment.py
+python src/checks.py
+python reproduce.py --seed 49900000
+python reproduce.py --seed 51224000
+~~~
 
-The loader checks the simulator source and map fingerprints. If the checkout is elsewhere, set `RCSR_REFERENCE` to its absolute path. Set the numerical libraries to one thread before simulation. In PowerShell:
+The first seed checks the three main policies. The second checks the five ablations and two additional penalty settings. Each rerun compares tape identity, delivery counts and risk checks with the archived records.
 
-```powershell
-$env:OPENBLAS_NUM_THREADS = "1"
-$env:OMP_NUM_THREADS = "1"
-$env:MKL_NUM_THREADS = "1"
-```
+~~~sh
+python reproduce.py --all
+python figures.py reproduced/study
+~~~
 
-In a POSIX shell, use `export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1`.
+The full run requires a new output directory and uses up to ten worker processes. Run on an otherwise idle machine for timing. The default directory is `reproduced/study/`. Use `--output` for a different location. The original records remain unchanged.
 
-## Recalculate the estimates and figures
+## Code guide
 
-```sh
-python analyze.py
-python figures.py --fonts /path/to/fonts
-```
-
-`analysis/confirmation.json` contains the four-arm estimates, paired contrasts, ablations, safety perturbations and fleet-size panel. `analysis/city.json` contains dispatch and motion contrasts, external dispatch comparisons, exchange interventions, order cohorts and layout replications. The figure command writes Figures 1 and 3–6 as vector PDFs in `figures/`. Figure 1 replays city 9403, mission seed 19390215, using the first 12 executed steps of all 24 UAVs. Figure 2 is the manuscript framework schematic. Use the directory containing the licensed Times New Roman files `times.ttf`, `timesi.ttf` and `timesbd.ttf`; on Windows the command defaults to the system Fonts directory.
-
-## Regenerate individual missions
-
-```sh
-python reproduce.py city --seed 13200000
-python reproduce.py formal --seed 20600000
-python reproduce.py dispatch --seed 19390000
-python reproduce.py formal --jobs 4
-```
-
-The first three commands reproduce all assigned arms for one seed each. Omitting `--seed` runs the entire named cohort. Outputs go to `reproduced/<cohort>/`; use `--output` for another destination. The recorded arm identifiers are retained so that fresh and archived rows can be joined on seed and arm. `r19` is the proposed whole-component policy, `r18` is the completion-aware risk-budget baseline and `reservation` is reservation planning. In the confirmation cohort, `A0` denotes exact closure and `A1`鈥揱A5` are its ablations. The proposed dispatch and motion implementations are in [dispatch19.py](src/dispatch19.py) and [planner19.py](src/planner19.py).
-
-To compare the first confirmation rerun with the archived execution:
-
-```sh
-python -c "from reproduce import read, ROOT; p='formal/20600000.json.gz'; a=read(ROOT/'results'/p); b=read(ROOT/'reproduced'/p); fields=('arm','tape','decisions','commands','finishes','completed','charged','collision'); assert len(a)==len(b) and all(x[k]==y[k] for x,y in zip(a,b) for k in fields); print('Matched',len(a),'arms')"
-```
-
-## Per-seed records
-
-Each file under `results/` is gzip-compressed JSON. Paired simulation files contain one row per arm. Replays and derived order records reuse the corresponding mission seed. Counts below refer to files, so the cohorts must not be added together as independent missions.
-
-| Cohort | Files | Experiment |
-|---|---:|---|
-| `city`, `formal` | 256 each | Initial urban evaluation and independent confirmation |
-| `dispatch` | 128 | Proposed, Flow and MCA dispatch under two motion planners |
-| `exchange`, `intervention` | 256, 128 | Initial whole-mission and first-decision interventions; confirmation three-way forks |
-| `order-waves`, `service-mix`, `order-pairs`, `city-replay` | 256 each | Release waves, service strata, confirmation order pairs and replay of the proposed policy |
-| `wide` | 288 | Three selected wide-district conditions, 96 missions each |
-| `layout-pilot`, `layout` | 16, 128 | Initial four-layout comparison and independent replication |
-| `fleet40`, `scale` | 16, 24 | Matched 120/240-step missions with 40 UAVs; confirmation with 24/32/40 UAVs |
-| `stress` | 144 | Nine observation or execution conditions on 16 seeds |
-| `timing-cold`, `timing-warm` | 15, 13 | Fresh-process initialization, warmed latency and forced expiry |
-
-For layout runs, download the [Moving AI MAPF map archive](https://movingai.com/benchmarks/mapf/mapf-map.zip) and pass the ZIP directly:
-
-```sh
-python reproduce.py layout --seed 18190000 --maps /path/to/mapf-map.zip
-```
-
-Order decompositions and intervention replays take the published parent mission records as input. For `stress`, selecting a seed runs all nine perturbation settings for that seed. Timing measurements depend on the processor, JIT cache and system load. Run timing cohorts with one worker. Cold trials start a new process with an empty compilation cache for each observation.
-
-The Flow adapter follows Zhang et al., *Flow-based Task Assignment for Large-scale Online Multi-Agent Pickup and Delivery*. The MCA adapter follows Chen et al., *Integrated Task Assignment and Path Planning for Capacitated Multi-Agent Pickup and Delivery*. Both use the common executor and retain each accepted order through delivery.
+- [Policy](src/policy.py) and [dispatch](src/dispatch.py) assign orders.
+- [Motion planning](src/planner.py), [progress history](src/stagnation.py), [assignment search](src/assignment.py) and [move exchange](src/exchange.py) coordinate the fleet.
+- [Simulation](src/simulator.py) and [trajectory checks](src/audit.py) evaluate each mission.
+- [Small-instance optimization](src/small.py) and [capacity bounds](src/bounds.py) provide benchmarks.

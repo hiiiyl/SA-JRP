@@ -1,5 +1,8 @@
+"""Atomic non-replenishing mission risk account. One tick per commit."""
 from dataclasses import dataclass, field
+
 from model import SCALE
+
 
 @dataclass
 class Ledger:
@@ -29,7 +32,7 @@ class Ledger:
             entries.append((i, j, debit))
         record = (start, end, tuple(command), tuple(entries))
         if start < len(self.records) and self.records[start] == record:
-            return
+            return  # Exact replay of the already issued command.
         cost = sum(v for _, _, v in entries)
         if start != len(self.records) or cost > self.remaining:
             raise ValueError("changed commitment, time gap, or exhausted mission budget")

@@ -1,41 +1,25 @@
+"""Common mission executor with independent risk accounting."""
+from replay_audit import contact, enumerated_masses
 from dataclasses import asdict
 import hashlib
 from itertools import combinations, product
 import json
 from statistics import mean
 from time import perf_counter
-from workload import Demand, Inputs
+
+import numpy as np
+
+from workload import Demand, Design, Inputs
 from geometry import ConflictGraph, actual_sweep
 from ledger import Ledger
-from optimizer import solve as solve_v1
-from reference import FrozenPlanner, StateMessage, public_history, track
-from replay_audit import contact, enumerated_masses
-from survival import VARIANTS, plan
+from model import SCALE
+from reference import StateMessage, track
+METHODS = ("no-pooling",)
+plan = None
 
-BASE=("rhcr","rcsr","independent","equal","fixed","greedy","joint-known")
-
-METHODS=BASE+VARIANTS
-
-def legacy_choice(method,network,starts,view,law,ledger):
-    menus=[network.menu(a,g.point if g else a,g.priority if g else 1,
-                        view.tick-g.release if g else 0,4) for a,g in zip(starts,view.current)]
-    charges={}
-    if method=="independent":
-        picks=[max(range(len(row)),key=lambda k:row[k].utility) for row in menus]
-    else:
-        graph=ConflictGraph(menus)
-        caps={}
-        if method=="equal" and graph.edges:
-            caps=dict.fromkeys(graph.edges,ledger.remaining//len(graph.edges))
-        if method=="fixed":
-            share=ledger.cap//(len(starts)*(len(starts)-1)//2)
-            caps={e:share-ledger.by_pair.get(e,0) for e in graph.edges}
-        sol=solve_v1(graph,(law,),ledger.remaining,mode=method,pair_caps=caps,seed=view.tick)
-        picks=sol.picks
-        charges=graph.debits(picks,(law,))
-    return tuple(None if menus[i][k].end==starts[i] else menus[i][k].end for i,k in enumerate(picks)),charges
 
 def event_audit(starts,desired,flags,law,cert):
+    """Different quadratic predicate and independent enumeration of discrete ranks."""
     pairs=[]
     actual_debits={}
     for i,j in combinations(range(len(starts)),2):
@@ -58,6 +42,7 @@ def event_audit(starts,desired,flags,law,cert):
         raise AssertionError(("independent collision repricing disagreement",cert,actual_debits))
     return pairs,actual_debits
 
+
 def simulate(d,seed,method,inputs=None,*,trace=False,depth=3,samples=6,deadline_ms=None):
     if method not in METHODS:
         raise ValueError(method)
@@ -67,8 +52,6 @@ def simulate(d,seed,method,inputs=None,*,trace=False,depth=3,samples=6,deadline_
     net,starts,n=tape.net,tape.starts,d.n
     ledger=Ledger(d.budget,n)
     certified=method not in ("rhcr","rcsr","independent")
-    sa=method in VARIANTS
-    frozen=FrozenPlanner(n,method=="rcsr",4) if method in ("rhcr","rcsr") else None
     messages=tuple(StateMessage(i,0,p,1500.,None,0) for i,p in enumerate(starts))
     energies=[1500.]*n
     arrivals={}
@@ -88,17 +71,13 @@ def simulate(d,seed,method,inputs=None,*,trace=False,depth=3,samples=6,deadline_
         obs=tuple(m.position for m in messages)
         demand.announce(tick)
         before=perf_counter()
-        history=public_history(demand) if method=="rcsr" else None
         view=demand.dispatch(obs,tick)
         indices=[1]*n
         debits={}
-        if frozen:
-            goals=[p.point if p else a for a,p in zip(obs,view.current)]
-            cmd,indices=frozen.issue(net,messages,goals,history,set(demand.assignments),tick)
-        elif messages[0].timestamp < last_move:
+        if messages[0].timestamp < last_move:
             cmd=(None,)*n
             stale+=1
-        elif sa:
+        else:
             deadline=before+deadline_ms/1000 if deadline_ms is not None else None
             dec=plan(net,obs,view,law,ledger,method,depth=depth,samples=samples,deadline=deadline)
             cmd,debits=dec.command,dec.debits
@@ -108,8 +87,6 @@ def simulate(d,seed,method,inputs=None,*,trace=False,depth=3,samples=6,deadline_
             inspected+=dec.proposals
             evaluated+=dec.evaluated
             prices.append(dec.shadow)
-        else:
-            cmd,debits=legacy_choice(method,net,obs,view,law,ledger)
         if certified:
             ledger.commit(tick,tick+1,cmd,debits)
         latencies.append(1000*(perf_counter()-before))
